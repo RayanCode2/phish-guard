@@ -13,7 +13,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   const hostname = new URL(tab.url).hostname;
   const { whitelist = [] } = await chrome.storage.local.get("whitelist");
   if (whitelist.includes(hostname)) {
-    chrome.action.setBadgeText({ tabId, text: "" }); // page sûre : pas de pastille sur le logo
+    chrome.action.setBadgeText({ tabId, text: "OK" });
+    chrome.action.setBadgeBackgroundColor({ tabId, color: "#3b82f6" });
     return;
   }
 
@@ -49,7 +50,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
       chrome.action.setBadgeText({ tabId, text: "?" });
       chrome.action.setBadgeBackgroundColor({ tabId, color: "#f59e0b" });
     } else {
-      chrome.action.setBadgeText({ tabId, text: "" }); // page sûre : pas de pastille sur le logo
+      chrome.action.setBadgeText({ tabId, text: "OK" });
+      chrome.action.setBadgeBackgroundColor({ tabId, color: "#22c55e" });
     }
   } catch (err) {
     console.error("PhishGuard backend injoignable :", err);
