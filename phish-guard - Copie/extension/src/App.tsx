@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 interface AnalysisResult {
   url: string;
@@ -12,6 +12,99 @@ interface HistoryItem {
   url: string;
   score: number;
   date: string;
+}
+
+const VERDICTS = {
+  safe: "Aucun danger détecté",
+  warning: "Lien suspect",
+  danger: "Lien dangereux",
+};
+
+async function analyze(url: string): Promise<AnalysisResult> {
+  const response = await fetch("http://127.0.0.1:8000/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!response.ok) throw new Error("Erreur serveur");
+  return response.json();
+}
+
+function Verdict({ data }: { data: AnalysisResult }) {
+  return (
+    <div className={`resultat ${data.risk_level}`}>
+      <div className="verdict">
+        <div className="jauge" style={{ "--score": data.score } as CSSProperties} title="Score de risque sur 100">
+          <span>{data.score}</span>
+        </div>
+        <div>
+          <strong>{VERDICTS[data.risk_level]}</strong>
+          <div className="adresse">{data.url.length > 90 ? `${data.url.slice(0, 90)}…` : data.url}</div>
+        </div>
+      </div>
+      {data.reasons.length > 0 && (
+        <ul className="raisons">
+          {data.reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function LinkChecker() {
+  const [link, setLink] = useState("");
+  const [answer, setAnswer] = useState<AnalysisResult | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const check = async (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    setAnswer(null);
+    let url = link.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+    try {
+      new URL(url);
+    } catch {
+      setMessage("Ce lien n'est pas valide.");
+      return;
+    }
+
+    setBusy(true);
+    setMessage("");
+    try {
+      setAnswer(await analyze(url));
+    } catch {
+      setMessage("Impossible de joindre le backend (vérifie qu'Uvicorn tourne).");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="carte">
+      <h2>Vérifier un lien</h2>
+      <form onSubmit={check} className="formulaire">
+        <input
+          value={link}
+          onChange={(e) => {
+            setLink(e.target.value);
+            setAnswer(null);
+            setMessage("");
+          }}
+          placeholder="Colle un lien ici"
+          aria-label="Lien à vérifier"
+        />
+        <button type="submit" className="principal" disabled={busy || !link.trim()}>
+          {busy ? "..." : "Vérifier"}
+        </button>
+      </form>
+      {message && <p className="erreur">{message}</p>}
+      {answer && <Verdict data={answer} />}
+    </section>
+  );
 }
 
 function App() {
@@ -35,15 +128,7 @@ function App() {
       }
 
       try {
-        const response = await fetch("http://127.0.0.1:8000/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: currentUrl }),
-        });
-
-        if (!response.ok) throw new Error("Erreur serveur");
-        const data: AnalysisResult = await response.json();
-        setResult(data);
+        setResult(await analyze(currentUrl));
       } catch {
         setError("Impossible de joindre le backend (vérifie qu'Uvicorn tourne).");
       } finally {
@@ -56,99 +141,50 @@ function App() {
     chrome.storage.local.set({ history: [], whitelist: [] }, () => setHistory([]));
   };
 
-  const badgeColor =
-    result?.risk_level === "danger"
-      ? "#ef4444"
-      : result?.risk_level === "warning"
-      ? "#f59e0b"
-      : "#22c55e";
-
   return (
-    <div style={{ width: 340, padding: 16, fontFamily: "system-ui, sans-serif", color: "#111827" }}>
-      <h2 style={{ margin: "0 0 12px 0", fontSize: 18 }}>🛡️ PhishGuard</h2>
-
-      {loading && <p>Analyse en cours...</p>}
-      {error && <p style={{ color: "#ef4444", fontSize: 13 }}>{error}</p>}
-
-      {result && (
+    <>
+      <header className="entete">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3z" />
+          <path d="M8.8 12.2l2.2 2.2 4.2-4.4" />
+        </svg>
         <div>
-          <div
-            style={{
-              padding: "10px 12px",
-              borderRadius: 8,
-              backgroundColor: badgeColor,
-              color: "white",
-              fontWeight: "bold",
-              marginBottom: 10,
-              display: "flex",
-              justifyContent: "space-between",
-            }}
-          >
-            <span>Risque : {result.score}/100</span>
-            <span>{result.risk_level.toUpperCase()}</span>
-          </div>
+          <h1>PhishGuard</h1>
+          <p>Protection contre l'hameçonnage</p>
+        </div>
+      </header>
 
-          {result.ml_probability !== undefined && result.ml_probability !== null && (
-            <div
-              style={{
-                fontSize: 12,
-                background: "#f3f4f6",
-                padding: "6px 10px",
-                borderRadius: 6,
-                marginBottom: 10,
-              }}
-            >
-              🤖 <strong>Modèle IA (HistGradientBoosting) :</strong> {result.ml_probability}% de risque
+      <main>
+        <LinkChecker />
+
+        <section className="carte">
+          <h2>Page actuelle</h2>
+          {loading && <p className="info">Analyse en cours...</p>}
+          {error && <p className="info">{error}</p>}
+          {result && <Verdict data={result} />}
+        </section>
+
+        {history.length > 0 && (
+          <section className="carte">
+            <div className="titre-ligne">
+              <h2>Derniers sites bloqués</h2>
+              <button className="lien" onClick={clearHistory}>
+                Réinitialiser
+              </button>
             </div>
-          )}
-
-          <p style={{ fontSize: 12, wordBreak: "break-all", color: "#4b5563", margin: "0 0 8px 0" }}>
-            <strong>URL :</strong> {result.url}
-          </p>
-
-          {result.reasons.length > 0 ? (
-            <ul style={{ paddingLeft: 18, fontSize: 12, color: "#b91c1c", margin: "0 0 12px 0" }}>
-              {result.reasons.map((reason, index) => (
-                <li key={index}>{reason}</li>
+            <ul className="historique">
+              {history.slice(0, 4).map((item) => (
+                <li key={item.url}>
+                  <b>{item.score}</b>
+                  <span title={item.url}>{item.url}</span>
+                  <time>{item.date}</time>
+                </li>
               ))}
             </ul>
-          ) : (
-            <p style={{ fontSize: 13, color: "#15803d", margin: "0 0 12px 0" }}>
-              Aucun signal suspect détecté sur cette URL.
-            </p>
-          )}
-        </div>
-      )}
-
-      {history.length > 0 && (
-        <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 10, marginTop: 8 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-            <strong style={{ fontSize: 12 }}>🚫 Derniers sites bloqués</strong>
-            <button
-              onClick={clearHistory}
-              style={{
-                fontSize: 11,
-                background: "none",
-                border: "none",
-                color: "#6b7280",
-                cursor: "pointer",
-                textDecoration: "underline",
-              }}
-            >
-              Réinitialiser
-            </button>
-          </div>
-          <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 11, color: "#374151" }}>
-            {history.slice(0, 4).map((item, idx) => (
-              <li key={idx} style={{ marginBottom: 4, wordBreak: "break-all" }}>
-                <span style={{ color: "#ef4444", fontWeight: "bold" }}>[{item.score}]</span>{" "}
-                {item.url} <span style={{ color: "#9ca3af" }}>({item.date})</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
+          </section>
+        )}
+      </main>
+    </>
   );
 }
 
