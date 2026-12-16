@@ -14,6 +14,94 @@ interface HistoryItem {
   date: string;
 }
 
+const VERDICTS = {
+  safe: "✅ PhishGuard ne voit pas de danger",
+  warning: "⚠️ PhishGuard trouve ce lien suspect",
+  danger: "🚨 PhishGuard pense que ce lien est dangereux",
+};
+
+async function analyze(url: string): Promise<AnalysisResult> {
+  const response = await fetch("http://127.0.0.1:8000/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!response.ok) throw new Error("Erreur serveur");
+  return response.json();
+}
+
+function LinkChecker() {
+  const [link, setLink] = useState("");
+  const [answer, setAnswer] = useState<AnalysisResult | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const check = async (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    setAnswer(null);
+    let url = link.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+    try {
+      new URL(url);
+    } catch {
+      setMessage("Ce lien n'est pas valide.");
+      return;
+    }
+
+    setBusy(true);
+    setMessage("");
+    try {
+      setAnswer(await analyze(url));
+    } catch {
+      setMessage("Impossible de joindre le backend (vérifie qu'Uvicorn tourne).");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const color =
+    answer?.risk_level === "danger" ? "#b91c1c" : answer?.risk_level === "warning" ? "#b45309" : "#15803d";
+
+  return (
+    <div style={{ marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid #e5e7eb" }}>
+      <form onSubmit={check} style={{ display: "flex", gap: 6 }}>
+        <input
+          value={link}
+          onChange={(e) => {
+            setLink(e.target.value);
+            setAnswer(null);
+            setMessage("");
+          }}
+          placeholder="Colle un lien à vérifier"
+          aria-label="Lien à vérifier"
+          style={{ flex: 1, minWidth: 0, padding: "6px 8px", border: "1px solid #d1d5db", borderRadius: 6 }}
+        />
+        <button type="submit" disabled={busy || !link.trim()} style={{ padding: "6px 10px", cursor: "pointer" }}>
+          {busy ? "..." : "Vérifier"}
+        </button>
+      </form>
+
+      {message && <p style={{ color: "#b91c1c", fontSize: 12, margin: "8px 0 0" }}>{message}</p>}
+
+      {answer && (
+        <div style={{ fontSize: 12, marginTop: 8, color }}>
+          <strong>
+            {VERDICTS[answer.risk_level]} ({answer.score}/100)
+          </strong>
+          {answer.reasons.length > 0 && (
+            <ul style={{ paddingLeft: 18, margin: "4px 0 0" }}>
+              {answer.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -35,15 +123,7 @@ function App() {
       }
 
       try {
-        const response = await fetch("http://127.0.0.1:8000/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: currentUrl }),
-        });
-
-        if (!response.ok) throw new Error("Erreur serveur");
-        const data: AnalysisResult = await response.json();
-        setResult(data);
+        setResult(await analyze(currentUrl));
       } catch {
         setError("Impossible de joindre le backend (vérifie qu'Uvicorn tourne).");
       } finally {
@@ -66,6 +146,10 @@ function App() {
   return (
     <div style={{ width: 340, padding: 16, fontFamily: "system-ui, sans-serif", color: "#111827" }}>
       <h2 style={{ margin: "0 0 12px 0", fontSize: 18 }}>🛡️ PhishGuard</h2>
+
+      <LinkChecker />
+
+      <p style={{ fontSize: 12, fontWeight: "bold", margin: "0 0 8px 0" }}>Page actuelle</p>
 
       {loading && <p>Analyse en cours...</p>}
       {error && <p style={{ color: "#ef4444", fontSize: 13 }}>{error}</p>}
