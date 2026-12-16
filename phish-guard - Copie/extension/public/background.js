@@ -94,61 +94,38 @@ chrome.runtime.onMessage.addListener(async (message, sender) => {
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: "phishguard-analyze-link",
-    title: "🛡️ Analyser ce lien avec PhishGuard",
-    contexts: ["link"],
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "phishguard-analyze-link",
+      title: "🛡️ Vérifier avec PhishGuard",
+      contexts: ["link", "selection"],
+    });
   });
 });
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== "phishguard-analyze-link" || !info.linkUrl) return;
+// Trouve la première adresse web dans un texte surligné
+function findLink(text) {
+  return text
+    .split(/\s+/)
+    .map((word) => word.replace(/^[<("'«[]+|[>)"'»\].,;:!?]+$/g, ""))
+    .find(
+      (word) =>
+        /^https?:\/\/\S+$/i.test(word) ||
+        /^([\p{L}\p{N}-]+\.)+\p{L}{2,}([/:?#]\S*)?$/u.test(word) ||
+        /^(\d{1,3}\.){3}\d{1,3}([/:?#]\S*)?$/.test(word)
+    );
+}
 
-  try {
-    const response = await fetch("http://127.0.0.1:8000/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: info.linkUrl }),
-    });
+chrome.contextMenus.onClicked.addListener((info) => {
+  if (info.menuItemId !== "phishguard-analyze-link") return;
 
-    if (!response.ok) return;
-    const data = await response.json();
+  // La vraie destination du lien passe avant le texte affiché, qui peut mentir
+  const link = info.linkUrl || findLink(info.selectionText || "") || "";
 
-    const statusEmoji =
-      data.risk_level === "danger"
-        ? "🚨 DANGER"
-        : data.risk_level === "warning"
-        ? "⚠️ ATTENTION"
-        : "✅ SÛR";
-
-    const badgeColor =
-      data.risk_level === "danger"
-        ? "#ef4444"
-        : data.risk_level === "warning"
-        ? "#f59e0b"
-        : "#22c55e";
-
-    if (tab?.id) {
-      chrome.action.setBadgeText({ tabId: tab.id, text: `${data.score}` });
-      chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: badgeColor });
-    }
-
-    const destInfo =
-      data.final_url && data.final_url !== info.linkUrl
-        ? `\nDestination finale : ${data.final_url}`
-        : "";
-
-    try {
-      chrome.notifications.create({
-        type: "basic",
-        iconUrl: "icons/icon128.png",
-        title: `PhishGuard : ${statusEmoji} (${data.score}/100)`,
-        message: `${data.reasons?.[0] || "Aucun signal suspect détecté."}${destInfo}`,
-      });
-    } catch (notifErr) {
-      console.warn("Notification ignorée :", notifErr);
-    }
-  } catch {
-    console.error("PhishGuard backend injoignable pour le clic droit.");
-  }
+  chrome.windows.create({
+    url: chrome.runtime.getURL(`index.html?lien=${encodeURIComponent(link)}`),
+    type: "popup",
+    width: 420,
+    height: 640,
+  });
 });

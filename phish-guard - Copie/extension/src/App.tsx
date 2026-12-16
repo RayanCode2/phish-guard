@@ -53,16 +53,25 @@ function Verdict({ data }: { data: AnalysisResult }) {
   );
 }
 
+// Lien reçu par le clic droit (null quand on ouvre l'extension normalement)
+const fromMenu = new URLSearchParams(window.location.search).get("lien");
+
 function LinkChecker() {
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(fromMenu ?? "");
   const [answer, setAnswer] = useState<AnalysisResult | null>(null);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    fromMenu === "" ? "Aucun lien trouvé dans le texte surligné." : ""
+  );
   const [busy, setBusy] = useState(false);
 
   const check = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
     setAnswer(null);
-    let url = link.trim();
+    await run(link);
+  };
+
+  const run = async (text: string) => {
+    let url = text.trim();
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
     try {
@@ -82,6 +91,10 @@ function LinkChecker() {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (fromMenu) run(fromMenu);
+  }, []);
 
   return (
     <section className="carte">
@@ -157,6 +170,8 @@ function App() {
       <main>
         <LinkChecker />
 
+        {fromMenu === null && (
+          <>
         <section className="carte">
           <h2>Page actuelle</h2>
           {loading && <p className="info">Analyse en cours...</p>}
@@ -182,6 +197,8 @@ function App() {
               ))}
             </ul>
           </section>
+        )}
+          </>
         )}
       </main>
     </>
