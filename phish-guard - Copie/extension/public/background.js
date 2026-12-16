@@ -138,13 +138,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         ? `\nDestination finale : ${data.final_url}`
         : "";
 
-    const fallbackPngIcon =
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-
     try {
       chrome.notifications.create({
         type: "basic",
-        iconUrl: fallbackPngIcon,
+        iconUrl: "icons/icon128.png",
         title: `PhishGuard : ${statusEmoji} (${data.score}/100)`,
         message: `${data.reasons?.[0] || "Aucun signal suspect détecté."}${destInfo}`,
       });
