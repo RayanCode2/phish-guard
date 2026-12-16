@@ -13,7 +13,8 @@ def _entropy(text: str) -> float:
 def extract_features(url: str) -> list[float]:
     parsed = urlparse(url.strip())
     hostname = (parsed.hostname or "").lower()
-    path = parsed.path or ""
+    # « site.com » et « site.com/ » désignent la même page
+    path = "" if parsed.path == "/" else parsed.path
     query = parsed.query or ""
 
     parts = hostname.split(".")
