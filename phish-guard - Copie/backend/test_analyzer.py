@@ -35,5 +35,24 @@ class AnalyzerTests(unittest.TestCase):
             self.assertNotEqual(self.level(url), "safe", url)
 
 
+class SecurityTests(unittest.TestCase):
+    def test_reseau_local_refuse(self):
+        for url in (
+            "http://127.0.0.1:8000/",
+            "http://192.168.0.1/",
+            "http://169.254.169.254/",
+            "http://[::1]/",
+            "file:///etc/passwd",
+        ):
+            self.assertFalse(analyzer.is_public_url(url), url)
+
+    def test_redirection_vers_reseau_local_non_suivie(self):
+        first = unittest.mock.Mock(status_code=302, headers={"Location": "http://192.168.0.1/"})
+        with patch.object(analyzer, "is_public_url", lambda u: "192.168" not in u), \
+             patch.object(analyzer.requests.Session, "get", return_value=first) as get:
+            analyzer.resolve_redirects("https://exemple.test/")
+        self.assertEqual(get.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

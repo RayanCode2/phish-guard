@@ -1,9 +1,11 @@
+import ipaddress
 import os
 import re
 import math
+import socket
 import time
 from collections import OrderedDict
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from difflib import SequenceMatcher
 import requests
 import joblib
@@ -89,13 +91,24 @@ def check_urlhaus(url: str) -> bool:
     return False
 
 
+def is_public_url(url: str) -> bool:
+    """Vrai seulement pour une adresse web qui ne vise pas le réseau local."""
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        infos = socket.getaddrinfo(parsed.hostname, None)
+        return all(ipaddress.ip_address(i[4][0].split("%")[0]).is_global for i in infos)
+    except (OSError, ValueError):
+        return False
+
+
 def resolve_redirects(url: str) -> tuple[str, int, bool]:
     """
     Suit les redirections (max 5 sauts) pour obtenir l'URL finale réelle.
     Retourne (url_finale, nb_redirections, redirection_bloquee).
     """
     session = requests.Session()
-    session.max_redirects = 5
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -105,11 +118,21 @@ def resolve_redirects(url: str) -> tuple[str, int, bool]:
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
     try:
-        resp = session.get(url, allow_redirects=True, timeout=3.0, headers=headers, stream=True)
-        final_url = resp.url
-        hops = len(resp.history)
-        status = resp.status_code
-        resp.close()
+        final_url, hops = url, 0
+        while True:
+            # Chaque saut est vérifié avant d'être visité
+            if not is_public_url(final_url):
+                return final_url, hops, (urlparse(final_url).hostname or "") in SHORTENERS
+            resp = session.get(final_url, allow_redirects=False, timeout=3.0, headers=headers, stream=True)
+            status = resp.status_code
+            location = resp.headers.get("Location")
+            resp.close()
+            if status not in (301, 302, 303, 307, 308) or not location:
+                break
+            if hops >= 5:
+                raise requests.TooManyRedirects()
+            final_url = urljoin(final_url, location)
+            hops += 1
 
         host = (urlparse(url).hostname or "").lower()
         final_host = (urlparse(final_url).hostname or "").lower()
