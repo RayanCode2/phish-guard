@@ -3,3 +3,4 @@ __pycache__/
 .env
 legit_urls.txt
 phish_model_nouveau.joblib
+phishing_urls.txt
