@@ -42,6 +42,31 @@ TARGET_BRANDS = [
 SUSPICIOUS_TLDS = {".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".buzz", ".work", ".click"}
 SUSPICIOUS_KEYWORDS = ["login", "verify", "secure", "account", "update", "banking", "signin", "confirm", "wallet"]
 
+# Hébergeurs où n'importe qui peut publier : jamais de confiance automatique
+SHARED_HOSTS = (
+    "sites.google.com", "docs.google.com", "storage.googleapis.com",
+    "firebasestorage.googleapis.com", "amazonaws.com", "github.io", "web.app",
+    "firebaseapp.com", "pages.dev", "workers.dev", "vercel.app", "netlify.app",
+    "blogspot.com", "weebly.com", "wixsite.com",
+)
+
+
+def is_shared_host(hostname: str) -> bool:
+    return any(hostname == h or hostname.endswith("." + h) for h in SHARED_HOSTS)
+
+
+def find_brand(text: str) -> str | None:
+    """Cherche une marque comme mot entier : « pineapple » ne contient pas « apple »."""
+    words = set(re.split(r"[^a-z0-9]+", text.lower()))
+    words |= {w.replace("1", "l").replace("0", "o") for w in words}
+    for brand in TARGET_BRANDS:
+        forms = {brand}
+        for kw in SUSPICIOUS_KEYWORDS:
+            forms |= {brand + kw, kw + brand}
+        if words & forms:
+            return brand
+    return None
+
 
 def calculate_entropy(text: str) -> float:
     if not text:
@@ -139,7 +164,7 @@ def analyze_url_full(raw_url: str, dom_signals: dict | None = None) -> dict:
         reasons.append("CRITIQUE : URL répertoriée comme malveillante dans URLhaus")
 
     # 0. Safelist mondiale Tranco Top 100k (si HTTPS, pas de '@', et absent d'URLhaus)
-    if score == 0 and parsed.scheme == "https" and "@" not in url:
+    if score == 0 and parsed.scheme == "https" and "@" not in url and not is_shared_host(hostname):
         if hostname in TOP_DOMAINS or root_domain in TOP_DOMAINS:
             result = {
                 "url": raw_url,
@@ -190,13 +215,21 @@ def analyze_url_full(raw_url: str, dom_signals: dict | None = None) -> dict:
         score += 20
         reasons.append("Extension de domaine fréquemment utilisée pour le phishing")
 
-    for brand in TARGET_BRANDS:
-        if main_domain != brand:
-            similarity = SequenceMatcher(None, main_domain, brand).ratio()
-            if similarity >= 0.8 or (brand in hostname and main_domain != brand):
-                score += 45
-                reasons.append(f"Typosquatting suspecté (imitation possible de '{brand}')")
-                break
+    spoofed = None
+    if main_domain not in TARGET_BRANDS:
+        spoofed = find_brand(hostname) or next(
+            (br for br in TARGET_BRANDS if SequenceMatcher(None, main_domain, br).ratio() >= 0.8),
+            None,
+        )
+    if spoofed:
+        score += 45
+        reasons.append(f"Typosquatting suspecté (imitation possible de '{spoofed}')")
+
+    if is_shared_host(hostname):
+        hosted_brand = find_brand(path)
+        if hosted_brand:
+            score += 30
+            reasons.append(f"Page hébergée par un tiers qui mentionne '{hosted_brand}'")
 
     found_keywords = [kw for kw in SUSPICIOUS_KEYWORDS if kw in hostname or kw in path]
     if found_keywords:
@@ -214,7 +247,9 @@ def analyze_url_full(raw_url: str, dom_signals: dict | None = None) -> dict:
         proba = float(ml_model.predict_proba(feats)[0][1])
         ml_probability = round(proba * 100, 1)
         if ml_probability >= 60:
-            score = max(score, int(ml_probability))
+            # Sans autre indice solide, le modèle seul avertit mais ne bloque pas
+            ml_score = int(ml_probability) if score >= 30 else 45
+            score = max(score, ml_score)
             reasons.append(f"Modèle IA (HistGradientBoosting) : {ml_probability}% de probabilité de phishing")
 
     # 4. Analyse du contenu HTML (Content Script)
