@@ -55,6 +55,18 @@ The model is a scikit-learn `HistGradientBoostingClassifier`. It uses 21 feature
 - **External validation:** `experiment_phiusiil.py` trains and tests across this dataset and [PhiUSIIL](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset).
 - **Explainability:** `explain.py` uses SHAP to show which features drove a prediction.
 
+### Results
+
+These results are for the **model alone**, using only the URL, without the extension's rules or its list of popular sites. They come from `experiment.py`: 13,638 legitimate and 14,552 phishing URLs, averaged over 5 random splits, always tested on domains the model has never seen.
+
+| | URLs decided | Errors among decided | Legitimate flagged as phishing | Phishing missed |
+|---|---|---|---|---|
+| Always decide | 100% | 14.1% ± 1.3 | 16.2% ± 2.4 | 12.1% ± 0.3 |
+| Uncertainty zone, 5% error target | 66.8% ± 2.8 | 4.8% ± 1.2 | 3.4% ± 1.8 | 2.9% ± 0.9 |
+| Uncertainty zone, 2% error target | 40.2% ± 5.9 | 2.1% ± 1.1 | 1.2% ± 1.3 | 0.6% ± 0.4 |
+
+**Takeaway:** a URL alone is often not enough to decide. Letting the model say "to be checked" on a third of the URLs cuts its error rate from 14.1% to 4.8%. This is why the model on its own only raises a warning in the extension and never blocks a page.
+
 ## Security
 
 - The API only accepts browser calls from Chrome extensions, and rejects unexpected host names to prevent DNS rebinding.
