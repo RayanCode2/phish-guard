@@ -67,6 +67,8 @@ These results are for the **model alone**, using only the URL, without the exten
 
 **Takeaway:** a URL alone is often not enough to decide. Letting the model say "to be checked" on a third of the URLs cuts its error rate from 14.1% to 4.8%. This is why the model on its own only raises a warning in the extension and never blocks a page.
 
+**Dataset bias:** in this data, 99.2% of legitimate URLs use HTTPS, against 74.6% of phishing URLs, so part of the score comes from that difference. A more recent phishing list contains only 11.5% HTTPS URLs. Testing on it raised detection to 95.2% with 3.0% false positives, but this mostly reflects the missing HTTPS, so it is not reported as the model's performance.
+
 ## Security
 
 - The API only accepts browser calls from Chrome extensions, and rejects unexpected host names to prevent DNS rebinding.
