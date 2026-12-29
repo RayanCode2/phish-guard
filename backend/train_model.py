@@ -31,7 +31,7 @@ def _realistic_legit_path() -> str:
 
 def fetch_malicious_urls(limit=10000) -> list[str]:
     sources = [
-        ("Phishing.Database", "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-links-ACTIVE.txt"),
+        ("Phishing.Database", "https://phish.co.za/latest/phishing-links-ACTIVE.txt"),
         ("OpenPhish", "https://openphish.com/feed.txt"),
     ]
     for name, url in sources:

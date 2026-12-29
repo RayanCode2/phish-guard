@@ -46,6 +46,8 @@ def main():
     if len(legit) < 3000:
         raise SystemExit(f"Seulement {len(legit)} URLs légitimes : relance collect_urls.py.")
     malicious = prepare(fetch_malicious_urls(20000))
+    if len(malicious) < 3000:
+        raise SystemExit(f"Seulement {len(malicious)} URLs de phishing : résultats non fiables, réessaie plus tard.")
 
     urls = legit + malicious
     y = [0] * len(legit) + [1] * len(malicious)
