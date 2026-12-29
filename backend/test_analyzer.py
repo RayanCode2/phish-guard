@@ -54,5 +54,31 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(get.call_count, 1)
 
 
+class UrlhausTests(unittest.TestCase):
+    def check(self, key, status=200, answer="ok"):
+        reply = unittest.mock.Mock(status_code=status)
+        reply.json.return_value = {"query_status": answer}
+        with patch.object(analyzer, "URLHAUS_AUTH_KEY", key), \
+             patch.object(analyzer.requests, "post", return_value=reply) as post:
+            return analyzer.check_urlhaus("http://exemple.test/"), post
+
+    def test_sans_cle_aucune_requete(self):
+        found, post = self.check("")
+        self.assertFalse(found)
+        post.assert_not_called()
+
+    def test_cle_envoyee_et_url_trouvee(self):
+        found, post = self.check("ma-cle")
+        self.assertTrue(found)
+        self.assertEqual(post.call_args.kwargs["headers"], {"Auth-Key": "ma-cle"})
+
+    def test_url_inconnue(self):
+        self.assertFalse(self.check("ma-cle", answer="no_results")[0])
+
+    def test_cle_refusee(self):
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            self.assertFalse(self.check("mauvaise", status=401)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

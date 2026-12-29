@@ -1,4 +1,5 @@
 import ipaddress
+import logging
 import os
 import re
 import math
@@ -12,6 +13,12 @@ import joblib
 from features import extract_features
 
 BASE_DIR = os.path.dirname(__file__)
+logger = logging.getLogger("uvicorn.error")
+
+# Clé gratuite à créer sur https://auth.abuse.ch (sans clé, URLhaus n'est pas interrogé)
+URLHAUS_AUTH_KEY = os.environ.get("URLHAUS_AUTH_KEY", "").strip()
+if not URLHAUS_AUTH_KEY:
+    logger.warning("URLHAUS_AUTH_KEY absente : la vérification URLhaus est désactivée.")
 
 # Chargement du modèle ML au démarrage
 MODEL_PATH = os.path.join(BASE_DIR, "phish_model.joblib")
@@ -78,16 +85,20 @@ def calculate_entropy(text: str) -> float:
 
 
 def check_urlhaus(url: str) -> bool:
+    if not URLHAUS_AUTH_KEY:
+        return False
     try:
         response = requests.post(
             "https://urlhaus-api.abuse.ch/v1/url/",
+            headers={"Auth-Key": URLHAUS_AUTH_KEY},
             data={"url": url},
             timeout=2.5
         )
         if response.status_code == 200:
             return response.json().get("query_status") == "ok"
-    except Exception:
-        pass
+        logger.warning("URLhaus a refusé la requête (code %s) : vérifie ta clé.", response.status_code)
+    except (requests.RequestException, ValueError) as error:
+        logger.warning("URLhaus injoignable : %s", type(error).__name__)
     return False
 
 

@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 1. **Redirects** from less common sites are followed for up to 5 hops, so a shortened link is judged by its real destination.
-2. **URLhaus**, a public database of malicious URLs, is queried.
+2. **URLhaus**, a public database of malicious URLs, is queried if you have set a key.
 3. **Popular domains** from the [Tranco](https://tranco-list.eu) top 100,000 are considered safe over HTTPS. Hosts where anyone can publish, such as `github.io` or Google Sites, are excluded from this shortcut.
 4. **Rules** look for typosquatting on 15 brands, suspicious domain extensions, excessive subdomains, sensitive keywords, random-looking names and more.
 5. **The model** estimates the probability of phishing. On its own it can only raise a warning: blocking a site requires other evidence.
@@ -68,7 +68,7 @@ The model is a scikit-learn `HistGradientBoostingClassifier`. It uses 21 feature
 
 ```bash
 git clone https://github.com/RayanCode2/phish-guard.git
-cd "phish-guard/phish-guard - Copie/backend"
+cd phish-guard/backend
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
@@ -77,10 +77,16 @@ uvicorn main:app
 
 It listens on `http://127.0.0.1:8000` and must stay running while you browse.
 
+*Optional:* to enable the URLhaus lookup, create a free key on the [abuse.ch portal](https://auth.abuse.ch) and set it in the same terminal before starting the API. Never commit the key.
+
+```bash
+export URLHAUS_AUTH_KEY="your-key"        # PowerShell: $env:URLHAUS_AUTH_KEY = "your-key"
+```
+
 **2. Build the extension**, in a second terminal
 
 ```bash
-cd "phish-guard/phish-guard - Copie/extension"
+cd phish-guard/extension
 npm install
 npm run build
 ```
@@ -118,11 +124,10 @@ python explain.py https://example.com/login # explain a prediction
 
 ## Privacy
 
-There is no PhishGuard server and no account. However, checking a page sends its address to URLhaus, and the API itself visits less common sites to follow their redirects.
+There is no PhishGuard server and no account. However, the API visits less common sites to follow their redirects. If you set a URLhaus key, the address of each page checked is also sent to URLhaus.
 
 ## Known limitations
 
-- URLhaus now requires an API key, which the project does not send yet, so this lookup currently finds nothing. The other checks work without it.
 - If the local API is not running, pages are not checked.
 - A page starts loading before the verdict arrives.
 - Root domains are read as the last two labels, which is inaccurate for suffixes such as `.co.uk`.
