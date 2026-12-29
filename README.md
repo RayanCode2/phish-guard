@@ -1,0 +1,133 @@
+# PhishGuard
+
+A Chrome extension that checks every page you open and blocks the ones that look like phishing. It combines security rules with a machine learning model, and always explains its verdict.
+
+The analysis runs in a Python API on your own computer.
+
+![A blocked site, with the reasons](docs/blocked.png)
+
+| Dangerous | Suspicious | Safe |
+|---|---|---|
+| ![Dangerous link](docs/popup-danger.png) | ![Suspicious link](docs/popup-warning.png) | ![Safe link](docs/popup-safe.png) |
+
+> The interface is in French.
+
+## Features
+
+- **Automatic protection:** each page is scored from 0 to 100 as it loads. The icon shows the verdict, and dangerous sites are replaced by a warning page.
+- **Clear reasons:** every alert lists what was found, such as an imitated brand, a raw IP address or a missing HTTPS connection.
+- **Check before you click:** paste a link in the popup, or right-click a link or selected text on any page.
+- **Page inspection:** password fields, card fields and forms that send data to another domain raise the score.
+- **User control:** you can trust a blocked site after a double confirmation, and review the last blocked sites.
+
+## How it works
+
+```mermaid
+flowchart LR
+    E[Chrome extension<br/>React, TypeScript] -->|URL and page signals| A[Local API<br/>FastAPI]
+    A --> R[Resolve redirects]
+    R --> U[URLhaus lookup]
+    U --> S{Popular domain?}
+    S -->|yes| OK[Safe]
+    S -->|no| H[Rules + ML model]
+    H --> V[Score, verdict, reasons]
+```
+
+1. **Redirects** from less common sites are followed for up to 5 hops, so a shortened link is judged by its real destination.
+2. **URLhaus**, a public database of malicious URLs, is queried.
+3. **Popular domains** from the [Tranco](https://tranco-list.eu) top 100,000 are considered safe over HTTPS. Hosts where anyone can publish, such as `github.io` or Google Sites, are excluded from this shortcut.
+4. **Rules** look for typosquatting on 15 brands, suspicious domain extensions, excessive subdomains, sensitive keywords, random-looking names and more.
+5. **The model** estimates the probability of phishing. On its own it can only raise a warning: blocking a site requires other evidence.
+
+| Score | Verdict | Action |
+|---|---|---|
+| 0 to 29 | Safe | Green badge |
+| 30 to 59 | Suspicious | Orange badge |
+| 60 to 100 | Dangerous | Page blocked |
+
+## Machine learning
+
+The model is a scikit-learn `HistGradientBoostingClassifier`. It uses 21 features computed from the URL alone: lengths, character counts, entropy, HTTPS, punycode, redirect parameters and others.
+
+- **Real data:** legitimate URLs are collected from the home pages of popular sites, and phishing URLs come from [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database), with OpenPhish as a fallback.
+- **No domain leakage:** training and test sets never share a domain, and each domain is limited to 20 URLs.
+- **Uncertainty zone:** `experiment.py` measures what is gained when the model can answer "to be checked" instead of always deciding.
+- **External validation:** `experiment_phiusiil.py` trains and tests across this dataset and [PhiUSIIL](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset).
+- **Explainability:** `explain.py` uses SHAP to show which features drove a prediction.
+
+## Security
+
+- The API only accepts browser calls from Chrome extensions, and rejects unexpected host names to prevent DNS rebinding.
+- Every redirect is checked before it is followed. Addresses on the local network are refused, which prevents server-side request forgery (SSRF).
+
+## Installation
+
+**Requirements:** Python 3.12 or later, Node.js 22 or later, and Chrome.
+
+**1. Start the API**
+
+```bash
+git clone https://github.com/RayanCode2/phish-guard.git
+cd "phish-guard/phish-guard - Copie/backend"
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app
+```
+
+It listens on `http://127.0.0.1:8000` and must stay running while you browse.
+
+**2. Build the extension**, in a second terminal
+
+```bash
+cd "phish-guard/phish-guard - Copie/extension"
+npm install
+npm run build
+```
+
+**3. Load it in Chrome**
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and select the `extension/dist` folder.
+
+## Tests and experiments
+
+Run these from the `backend` folder:
+
+```bash
+python -m unittest                          # tests
+
+python collect_urls.py                      # collect legitimate URLs
+python add_homepages.py                     # add home pages
+python retrain.py                           # train and compare with the current model
+
+pip install -r requirements-experiment.txt
+python explain.py https://example.com/login # explain a prediction
+```
+
+## Project structure
+
+| Path | Role |
+|---|---|
+| `backend/main.py` | API |
+| `backend/analyzer.py` | Rules, score and verdict |
+| `backend/features.py` | URL features for the model |
+| `backend/retrain.py`, `experiment*.py`, `explain.py` | Training, evaluation and explanations |
+| `extension/src/` | Popup |
+| `extension/public/` | Background script, page inspection and blocking page |
+
+## Privacy
+
+There is no PhishGuard server and no account. However, checking a page sends its address to URLhaus, and the API itself visits less common sites to follow their redirects.
+
+## Known limitations
+
+- URLhaus now requires an API key, which the project does not send yet, so this lookup currently finds nothing. The other checks work without it.
+- If the local API is not running, pages are not checked.
+- A page starts loading before the verdict arrives.
+- Root domains are read as the last two labels, which is inaccurate for suffixes such as `.co.uk`.
+- No detector is perfect. A "safe" verdict is not a guarantee.
+
+## Author
+
+Rayan Adan Ali
